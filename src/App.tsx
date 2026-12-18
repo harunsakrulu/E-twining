@@ -43,7 +43,12 @@ import {
   connectWorkspace,
   db,
   describeAuthError,
+  emailSignIn,
+  emailSignUp,
   googleSignIn,
+  refreshEmailVerification,
+  resendVerificationEmail,
+  resetPassword,
   handleFirestoreError,
   initAuth,
   logout,
@@ -83,6 +88,7 @@ import {
 } from './lib/scoring';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { SignedOutLanding } from './components/SignedOutLanding';
+import type { EmailAuthInput } from './components/AuthCard';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { TaskBoardView } from './components/TaskBoardView';
 import { TaskModal } from './components/TaskModal';
@@ -117,6 +123,9 @@ function WorkspaceApp() {
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const [isSigningIn, setIsSigningIn] = useState(false);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
+  const [emailVerified, setEmailVerified] = useState(false);
+  const [verifyBusy, setVerifyBusy] = useState(false);
+  const [verifyNotice, setVerifyNotice] = useState<string | null>(null);
 
   // Role & bootstrap state
   const [isAdmin, setIsAdmin] = useState(false);
@@ -183,12 +192,14 @@ function WorkspaceApp() {
     const unsubscribe = initAuth(
       (signedInUser, token) => {
         setUser(signedInUser);
+        setEmailVerified(signedInUser.emailVerified);
         setAccessToken(token);
         setNeedsAuth(false);
         setIsCheckingAuth(false);
       },
       () => {
         setUser(null);
+        setEmailVerified(false);
         setAccessToken(null);
         setNeedsAuth(true);
         setWorkspaceReady(false);
@@ -201,7 +212,7 @@ function WorkspaceApp() {
   // 2. Bootstrap project & membership after verified login
   const uid = user?.uid || '';
   useEffect(() => {
-    if (!user || needsAuth) return;
+    if (!user || needsAuth || !emailVerified) return;
     let cancelled = false;
 
     const runBootstrap = async () => {
@@ -236,7 +247,7 @@ function WorkspaceApp() {
     return () => {
       cancelled = true;
     };
-  }, [user, needsAuth]);
+  }, [user, needsAuth, emailVerified]);
 
   // 3. Attach real-time Firestore listeners once auth & membership are ready
   useEffect(() => {
@@ -449,12 +460,66 @@ function WorkspaceApp() {
       const result = await googleSignIn();
       if (result) {
         setUser(result.user);
+        setEmailVerified(result.user.emailVerified);
         setNeedsAuth(false);
       }
     } catch (err) {
       setAuthNotice(describeAuthError(err));
     } finally {
       setIsSigningIn(false);
+    }
+  };
+
+  // E-posta + şifre: giriş, kayıt ve şifre sıfırlama. Başarı mesajı döner, hata authNotice'e yazılır.
+  const handleEmailAuth = async ({ mode, name, email, password }: EmailAuthInput): Promise<string | null> => {
+    setIsSigningIn(true);
+    setAuthNotice(null);
+    try {
+      if (mode === 'sifre') {
+        await resetPassword(email);
+        return 'Şifre yenileme bağlantısı e-postana gönderildi. Gelen kutunu (ve spam klasörünü) kontrol et.';
+      }
+      if (mode === 'kayit') {
+        await emailSignUp(name, email, password);
+        return null;
+      }
+      await emailSignIn(email, password);
+      return null;
+    } catch (err) {
+      setAuthNotice(describeAuthError(err));
+      return null;
+    } finally {
+      setIsSigningIn(false);
+    }
+  };
+
+  const handleCheckVerification = async () => {
+    setVerifyBusy(true);
+    setVerifyNotice(null);
+    try {
+      const ok = await refreshEmailVerification();
+      if (ok) {
+        setEmailVerified(true);
+      } else {
+        setVerifyNotice('E-posta henüz doğrulanmamış görünüyor. Bağlantıya tıkladıktan sonra tekrar deneyin.');
+      }
+    } catch (err) {
+      setVerifyNotice(describeAuthError(err));
+    } finally {
+      setVerifyBusy(false);
+    }
+  };
+
+  const handleResendVerification = async () => {
+    setVerifyBusy(true);
+    setVerifyNotice(null);
+    try {
+      await resendVerificationEmail();
+      setVerifyNotice('Doğrulama e-postası tekrar gönderildi.');
+    } catch (err) {
+      setVerifyNotice(describeAuthError(err));
+    } finally {
+      setVerifyBusy(false);
     }
   };
 
@@ -838,9 +903,54 @@ function WorkspaceApp() {
     return (
       <SignedOutLanding
         onSignIn={handleSignIn}
+        onEmailAuth={handleEmailAuth}
         isSigningIn={isSigningIn}
         notice={authNotice}
       />
+    );
+  }
+
+  // Gate 2b: E-posta ile kayıt olan kullanıcı henüz e-postasını doğrulamadı
+  if (!emailVerified) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
+        <div className="max-w-md w-full bg-white border border-slate-200 rounded-2xl shadow-sm p-8 text-center space-y-4 animate-fade-in">
+          <h1 className="font-display text-xl font-semibold text-slate-900">E-postanı doğrula</h1>
+          <p className="text-sm text-slate-600 leading-relaxed">
+            <span className="font-medium text-slate-900">{user.email}</span> adresine bir doğrulama bağlantısı gönderdik. Bağlantıya tıkladıktan sonra aşağıdaki düğmeye bas. E-posta gelmediyse spam klasörüne de bak.
+          </p>
+          {verifyNotice && (
+            <p className="text-sm text-slate-700 bg-slate-50 border border-slate-200 rounded-lg px-3.5 py-2.5">
+              {verifyNotice}
+            </p>
+          )}
+          <div className="flex flex-col gap-2 pt-1">
+            <button
+              type="button"
+              onClick={handleCheckVerification}
+              disabled={verifyBusy}
+              className="h-11 rounded-xl bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 disabled:opacity-60"
+            >
+              Doğruladım, devam et
+            </button>
+            <button
+              type="button"
+              onClick={handleResendVerification}
+              disabled={verifyBusy}
+              className="h-11 rounded-xl border border-slate-300 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+            >
+              Doğrulama e-postasını tekrar gönder
+            </button>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="text-xs text-slate-500 hover:text-slate-800 pt-1"
+            >
+              Çıkış yap
+            </button>
+          </div>
+        </div>
+      </div>
     );
   }
 

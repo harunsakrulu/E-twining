@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import {
   ArrowRight,
   BellRing,
@@ -18,9 +18,11 @@ import {
   type RoadmapTaskSeed,
 } from '../data/etwinningRoadmap';
 import { WORK_PACKAGE_LABELS, type WorkPackage } from '../types';
+import { AuthCard, type EmailAuthInput } from './AuthCard';
 
 interface SignedOutLandingProps {
   onSignIn: () => void;
+  onEmailAuth: (input: EmailAuthInput) => Promise<string | null>;
   isSigningIn: boolean;
   notice: string | null;
 }
@@ -80,18 +82,7 @@ const STATE_BADGE: Record<StageState, { text: string; cls: string }> = {
   ileride: { text: 'İleride', cls: 'bg-slate-100 text-slate-600 ring-slate-200' },
 };
 
-const GoogleIcon = () => (
-  <svg version="1.1" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" className="w-5 h-5 shrink-0" aria-hidden="true">
-    <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
-    <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
-    <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
-    <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
-    <path fill="none" d="M0 0h48v48H0z" />
-  </svg>
-);
-
-export function SignedOutLanding({ onSignIn, isSigningIn, notice }: SignedOutLandingProps) {
-  const [imgFailed, setImgFailed] = useState(false);
+export function SignedOutLanding({ onSignIn, onEmailAuth, isSigningIn, notice }: SignedOutLandingProps) {
   const today = todayIso();
 
   const stages = useMemo<StageGroup[]>(() => {
@@ -130,14 +121,12 @@ export function SignedOutLanding({ onSignIn, isSigningIn, notice }: SignedOutLan
           <a href="#okullar" className="hover:text-slate-900 whitespace-nowrap">Ortak Okullar</a>
           <a href="#ozellikler" className="hover:text-slate-900 whitespace-nowrap">Çalışma Alanı</a>
         </nav>
-        <button
-          type="button"
-          onClick={onSignIn}
-          disabled={isSigningIn}
-          className="px-4 py-2 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg whitespace-nowrap disabled:opacity-60 shadow-sm shadow-blue-600/20"
+        <a
+          href="#giris"
+          className="px-4 py-2 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg whitespace-nowrap shadow-sm shadow-blue-600/20"
         >
-          {isSigningIn ? 'Bağlanıyor...' : 'Giriş Yap'}
-        </button>
+          Giriş Yap
+        </a>
       </header>
 
       <main className="flex-1">
@@ -160,15 +149,12 @@ export function SignedOutLanding({ onSignIn, isSigningIn, notice }: SignedOutLan
                 Çanakkale Boğazı’ndan Napoli Körfezi’ne: Ulysses, Truva ve Partenope izinde 4 okul, {totalStudents} öğrenci ve {totalSteps} adımlık ortak çalışma takvimi.
               </p>
               <div className="mt-8 flex flex-col sm:flex-row gap-3">
-                <button
-                  type="button"
-                  onClick={onSignIn}
-                  disabled={isSigningIn}
-                  className="inline-flex items-center justify-center gap-3 h-12 px-6 rounded-xl bg-white text-slate-900 font-semibold shadow-lg shadow-blue-900/20 hover:bg-blue-50 disabled:opacity-70"
+                <a
+                  href="#giris"
+                  className="lg:hidden inline-flex items-center justify-center gap-2 h-12 px-6 rounded-xl bg-white text-slate-900 font-semibold shadow-lg shadow-blue-900/20 hover:bg-blue-50"
                 >
-                  <GoogleIcon />
-                  {isSigningIn ? 'Google ile bağlanılıyor...' : 'Google ile Giriş Yap'}
-                </button>
+                  Giriş yap / Kayıt ol
+                </a>
                 <a
                   href="#takvim"
                   className="inline-flex items-center justify-center gap-2 h-12 px-6 rounded-xl ring-1 ring-white/40 text-white font-semibold hover:bg-white/10"
@@ -177,34 +163,20 @@ export function SignedOutLanding({ onSignIn, isSigningIn, notice }: SignedOutLan
                   <ArrowRight className="w-4 h-4" />
                 </a>
               </div>
-              {notice && (
-                <p className="mt-5 text-sm text-red-800 bg-red-50 border border-red-200 rounded-lg px-4 py-3 max-w-xl">
-                  {notice}
-                </p>
-              )}
             </div>
-            <div className="lg:col-span-5 hidden lg:block">
-              <div className="rounded-2xl overflow-hidden ring-1 ring-white/30 shadow-2xl shadow-blue-950/30 bg-white/10 aspect-[4/3]">
-                {!imgFailed ? (
-                  <img
-                    src="./src/assets/images/erasmus_workspace_editorial_1797624266287.jpg"
-                    alt="Avrupa eğitim projeleri planlayan öğretmenler"
-                    referrerPolicy="no-referrer"
-                    onError={() => setImgFailed(true)}
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  <div className="w-full h-full flex items-center justify-center">
-                    <Calendar className="w-12 h-12 text-white/80" />
-                  </div>
-                )}
-              </div>
+            <div className="lg:col-span-5">
+              <AuthCard
+                onEmailAuth={onEmailAuth}
+                onGoogleSignIn={onSignIn}
+                busy={isSigningIn}
+                notice={notice}
+              />
             </div>
           </div>
         </section>
 
         {/* Partner schools */}
-        <section id="okullar" className="max-w-6xl mx-auto px-5 lg:px-10 -mt-10 relative z-10 scroll-mt-24">
+        <section id="okullar" className="max-w-6xl mx-auto px-5 lg:px-10 mt-10 relative z-10 scroll-mt-24">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {PARTNER_SCHOOLS.map((school) => (
               <div

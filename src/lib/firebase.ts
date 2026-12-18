@@ -1,10 +1,15 @@
 import { initializeApp } from 'firebase/app';
 import {
+  createUserWithEmailAndPassword,
   getAuth,
   GoogleAuthProvider,
   onAuthStateChanged,
   reauthenticateWithPopup,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
   signInWithPopup,
+  updateProfile,
   type User,
 } from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
@@ -68,6 +73,53 @@ export const googleSignIn = async (): Promise<{ user: User } | null> => {
   }
 };
 
+/** E-posta + şifre ile giriş. */
+export const emailSignIn = async (email: string, password: string): Promise<User> => {
+  const result = await signInWithEmailAndPassword(auth, email.trim(), password);
+  return result.user;
+};
+
+/** E-posta + şifre ile yeni hesap: ad soyad kaydedilir ve doğrulama e-postası gönderilir. */
+export const emailSignUp = async (
+  displayName: string,
+  email: string,
+  password: string
+): Promise<User> => {
+  const result = await createUserWithEmailAndPassword(auth, email.trim(), password);
+  const name = displayName.trim();
+  if (name) {
+    await updateProfile(result.user, { displayName: name });
+  }
+  auth.languageCode = 'tr';
+  await sendEmailVerification(result.user);
+  return result.user;
+};
+
+/** Doğrulama e-postasını yeniden gönderir. */
+export const resendVerificationEmail = async (): Promise<void> => {
+  if (!auth.currentUser) return;
+  auth.languageCode = 'tr';
+  await sendEmailVerification(auth.currentUser);
+};
+
+/** Kullanıcı e-postasındaki bağlantıya tıkladıktan sonra durumu yeniler. */
+export const refreshEmailVerification = async (): Promise<boolean> => {
+  const current = auth.currentUser;
+  if (!current) return false;
+  await current.reload();
+  if (current.emailVerified) {
+    // Yeni kimlik belirteci, Firestore kurallarının email_verified bilgisini görmesini sağlar.
+    await current.getIdToken(true);
+  }
+  return current.emailVerified;
+};
+
+/** Şifre sıfırlama e-postası gönderir. */
+export const resetPassword = async (email: string): Promise<void> => {
+  auth.languageCode = 'tr';
+  await sendPasswordResetEmail(auth, email.trim());
+};
+
 /** Asks the signed-in user for Drive + Calendar access and returns the OAuth access token. */
 export const connectWorkspace = async (): Promise<string> => {
   const current = auth.currentUser;
@@ -86,6 +138,25 @@ export const connectWorkspace = async (): Promise<string> => {
 export function describeAuthError(error: unknown): string {
   const code = (error as { code?: string })?.code || '';
   switch (code) {
+    case 'auth/invalid-credential':
+    case 'auth/invalid-login-credentials':
+    case 'auth/wrong-password':
+    case 'auth/user-not-found':
+      return 'E-posta veya şifre hatalı. Hesabınız yoksa “Kayıt ol” sekmesini kullanın.';
+    case 'auth/email-already-in-use':
+      return 'Bu e-postayla zaten bir hesap var. Giriş yapın ya da “Şifremi unuttum” ile yeni şifre alın.';
+    case 'auth/weak-password':
+      return 'Şifre en az 6 karakter olmalı.';
+    case 'auth/invalid-email':
+      return 'E-posta adresi geçerli görünmüyor.';
+    case 'auth/missing-password':
+      return 'Lütfen şifrenizi yazın.';
+    case 'auth/too-many-requests':
+      return 'Çok fazla deneme yapıldı. Birkaç dakika sonra tekrar deneyin.';
+    case 'auth/operation-not-allowed':
+      return 'E-posta ile giriş henüz açılmamış. Koordinatörün Firebase’de Email/Password girişini açması gerekiyor.';
+    case 'auth/user-disabled':
+      return 'Bu hesap devre dışı bırakılmış. Koordinatörle iletişime geçin.';
     case 'auth/popup-closed-by-user':
     case 'auth/cancelled-popup-request':
       return 'Google giriş penceresi kapatıldı. Tekrar deneyin.';
@@ -99,7 +170,7 @@ export function describeAuthError(error: unknown): string {
     case 'auth/network-request-failed':
       return 'İnternet bağlantısı kurulamadı. Tekrar deneyin.';
     default:
-      return `Google girişi tamamlanamadı${code ? ` (${code})` : ''}. Bağlantıyı WhatsApp içinden değil, Chrome veya Safari’de açıp tekrar deneyin.`;
+      return `Giriş tamamlanamadı${code ? ` (${code})` : ''}. Tekrar deneyin.`;
   }
 }
 
