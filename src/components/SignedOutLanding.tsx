@@ -114,7 +114,7 @@ export function SignedOutLanding({
           <div className="lg:col-span-6 rounded-xl overflow-hidden border border-slate-200 bg-slate-100 min-h-[300px]">
             {!imgFailed ? (
               <img
-                src="/src/assets/images/erasmus_workspace_editorial_1797624266287.jpg"
+                src="./src/assets/images/erasmus_workspace_editorial_1797624266287.jpg"
                 alt="Avrupa eğitim projeleri planlayan öğretmen çalışma masası"
                 referrerPolicy="no-referrer"
                 onError={() => setImgFailed(true)}
