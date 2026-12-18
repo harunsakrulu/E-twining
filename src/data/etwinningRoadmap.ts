@@ -1,4 +1,4 @@
-import type { MemberRole, TaskPriority, WorkPackage } from '../types';
+import type { MemberRole, TaskPriority, TaskStatus, WorkPackage } from '../types';
 
 export interface PartnerSchoolProfile {
   id: string;
@@ -99,7 +99,19 @@ export interface RoadmapTaskSeed {
   dueDate: string;
   points: number;
   deliverableNote: string;
+  /** Optional starting status when the task is seeded (defaults to 'bekliyor'). */
+  status?: TaskStatus;
+  /** Optional starting progress 0-100 (defaults to 0). */
+  progress?: number;
 }
+
+/** Where every roadmap step below was taken from. */
+export const ROADMAP_SOURCE_LABEL =
+  "Kaynak: Drive – eTWINNING PROJESİ ORTAK ÇALIŞMA YOL HARİTASI VE İLERLEME KONTROL LİSTESİ";
+
+/** Official project title as approved on the European School Education Platform (18 Aralık 2026). */
+export const ETWINNING_PROJECT_TITLE =
+  'From the Dardanelles to the Gulf of Naples: Sailing with Ulysses, Troy and Parthenope';
 
 export const ETWINNING_ROADMAP_TASKS: RoadmapTaskSeed[] = [
   // HAZIRLIK VE KURULUM AŞAMASI (20 Ocak Öncesi)
@@ -114,7 +126,10 @@ export const ETWINNING_ROADMAP_TASKS: RoadmapTaskSeed[] = [
     startDate: '2026-12-18',
     dueDate: '2026-12-26',
     points: 50,
-    deliverableNote: 'Beklenen Çıktı: Aktif TwinSpace alanı',
+    deliverableNote:
+      'Beklenen Çıktı: Aktif TwinSpace alanı · Durum: Proje 18 Aralık 2026’da Ulusal Destek Servisi tarafından onaylandı (ESEP onay e-postası, Tiziana Manzo iletti); ortak öğretmenlerin eklenmesi sürüyor.',
+    status: 'devam_ediyor',
+    progress: 50,
   },
   {
     title: 'Hazırlık Adım 2: Öğrenci seçimi (Grup A, B, C, D) ve KVKK / veli izinleri',
@@ -227,11 +242,11 @@ export const ETWINNING_ROADMAP_TASKS: RoadmapTaskSeed[] = [
   {
     title: '2. Aşama – Adım 3: 4 dilli (IT – ES – EN – TR) sesli karşılaştırmalı sözlük',
     description:
-      'İtalyanca – Español – English – Türkçe 4 dilli sesli karşılaştırmalı sözlüğün ortaklaşa oluşturulması. | Hedef Grup: Grup B & C | Sorumlu: Kızılpınar ÇPAL & Ortaokul (IT)',
+      'İtalyanca – Español – English – Türkçe 4 dilli sesli karşılaştırmalı sözlüğün ortaklaşa oluşturulması. | Hedef Grup: Grup B | Sorumlu: Kızılpınar ÇPAL (TR) & Ortaokul (IT)',
     workPackage: 'asama_2',
     priority: 'yuksek',
-    assigneeId: 'roster_tr_cerkezkoy',
-    assigneeName: 'Çerkezköy Ortaokulu Ekibi',
+    assigneeId: 'roster_tr_kizilpinar',
+    assigneeName: 'Kızılpınar ÇPAL Ekibi',
     startDate: '2027-02-22',
     dueDate: '2027-03-10',
     points: 50,
@@ -309,11 +324,11 @@ export const ETWINNING_ROADMAP_TASKS: RoadmapTaskSeed[] = [
   {
     title: '4. Aşama – Adım 2: Karma ülke takımlarıyla canlı Kahoot! / Wordwall yarışması',
     description:
-      'Çanakkale Boğazı coğrafyası, mitler ve 4 dilli kelime bilgisi üzerine karma ülke takımlarıyla canlı bilgi yarışması düzenlenmesi. | Hedef Grup: Grup B & C | Sorumlu: Çerkezköy Ortaokulu, Kızılpınar ÇPAL & Ortaokul (IT)',
+      'Çanakkale Boğazı coğrafyası, mitler ve 4 dilli kelime bilgisi üzerine karma ülke takımlarıyla canlı bilgi yarışması düzenlenmesi. | Hedef Grup: Grup B | Sorumlu: Kızılpınar ÇPAL (TR) & Ortaokul (IT)',
     workPackage: 'asama_4',
     priority: 'yuksek',
-    assigneeId: 'roster_tr_cerkezkoy',
-    assigneeName: 'Çerkezköy Ortaokulu Ekibi',
+    assigneeId: 'roster_tr_kizilpinar',
+    assigneeName: 'Kızılpınar ÇPAL Ekibi',
     startDate: '2027-04-22',
     dueDate: '2027-05-06',
     points: 55,

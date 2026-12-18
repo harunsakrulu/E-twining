@@ -1,11 +1,16 @@
 import type { User } from 'firebase/auth';
 import {
+  collection,
   deleteDoc,
   doc,
   getDoc,
+  getDocs,
+  limit,
+  query,
   serverTimestamp,
   setDoc,
   updateDoc,
+  where,
   writeBatch,
 } from 'firebase/firestore';
 import {
@@ -27,8 +32,10 @@ import {
 import { db, handleFirestoreError, OperationType } from './firebase';
 import { getTodayIso } from './scoring';
 import {
+  ETWINNING_PROJECT_TITLE,
   ETWINNING_ROADMAP_TASKS,
   ROADMAP_ROSTER_SEEDS,
+  ROADMAP_SOURCE_LABEL,
 } from '../data/etwinningRoadmap';
 
 function clampStr(val: string | undefined | null, max: number): string {
@@ -394,19 +401,52 @@ export async function importParsedTasksBatch(
   }
 }
 
+/** Stable document id for roadmap step i (0-based), so a second import never duplicates a step. */
+export function roadmapTaskId(index: number): string {
+  return `roadmap_${String(index + 1).padStart(2, '0')}`;
+}
+
+/**
+ * Adds the eTwinning roadmap (partner school teams + every roadmap step) to the project.
+ * Only ADDS what is missing: existing members and tasks are never overwritten or deleted.
+ */
 export async function importEtwinningRoadmapToProject(
   projectId: string,
   createdByUid: string,
-  existingMemberIds: string[]
+  _existingMemberIds: string[] = []
 ): Promise<{ tasksAdded: number; schoolsAdded: number }> {
   const path = `projects/${projectId}/tasks`;
   try {
+    // Read what is already in Firestore so nothing existing is touched.
+    const [memberSnap, taskSnap] = await Promise.all([
+      getDocs(
+        query(
+          collection(db, 'projects', projectId, 'members'),
+          where('projectId', '==', projectId),
+          limit(100)
+        )
+      ),
+      getDocs(
+        query(
+          collection(db, 'projects', projectId, 'tasks'),
+          where('projectId', '==', projectId),
+          limit(200)
+        )
+      ),
+    ]);
+    const existingMemberIds = new Set(memberSnap.docs.map((d) => d.id));
+    const existingTaskIds = new Set(taskSnap.docs.map((d) => d.id));
+    const existingTitles = new Set(
+      taskSnap.docs.map((d) => String(d.data().title || '').trim().toLowerCase())
+    );
+
     const batch = writeBatch(db);
     let schoolsAdded = 0;
+    let tasksAdded = 0;
 
     // 1. Add the 4 partner school teams if missing
     for (const seed of ROADMAP_ROSTER_SEEDS) {
-      if (!existingMemberIds.includes(seed.id)) {
+      if (!existingMemberIds.has(seed.id)) {
         const memberRef = doc(db, 'projects', projectId, 'members', seed.id);
         batch.set(memberRef, {
           projectId,
@@ -424,10 +464,12 @@ export async function importEtwinningRoadmapToProject(
       }
     }
 
-    // 2. Add all 23 authentic eTwinning -> Erasmus+ roadmap steps
+    // 2. Add every roadmap step that is not on the board yet
     for (let i = 0; i < ETWINNING_ROADMAP_TASKS.length; i++) {
       const item = ETWINNING_ROADMAP_TASKS[i];
-      const taskId = `roadmap_${String(i + 1).padStart(2, '0')}_${Date.now().toString(36)}`;
+      const taskId = roadmapTaskId(i);
+      if (existingTaskIds.has(taskId)) continue;
+      if (existingTitles.has(clampStr(item.title, BLUEPRINT_LIMITS.TASK_TITLE_MAX).toLowerCase())) continue;
       const taskRef = doc(db, 'projects', projectId, 'tasks', taskId);
       batch.set(taskRef, {
         projectId,
@@ -435,38 +477,46 @@ export async function importEtwinningRoadmapToProject(
         description: clampStr(item.description, BLUEPRINT_LIMITS.TASK_DESC_MAX),
         workPackage: item.workPackage,
         priority: item.priority,
-        status: 'bekliyor',
+        status: item.status || 'bekliyor',
         assigneeId: item.assigneeId,
         assigneeName: clampStr(item.assigneeName, BLUEPRINT_LIMITS.MEMBER_NAME_MAX),
         startDate: item.startDate,
         dueDate: item.dueDate,
         points: clampNumber(item.points, BLUEPRINT_LIMITS.TASK_POINTS_MIN, BLUEPRINT_LIMITS.TASK_POINTS_MAX),
-        progress: 0,
-        deliverableNote: clampStr(item.deliverableNote, BLUEPRINT_LIMITS.TASK_NOTE_MAX),
+        progress: clampNumber(item.progress ?? 0, 0, 100),
+        deliverableNote: clampStr(
+          `${item.deliverableNote} · ${ROADMAP_SOURCE_LABEL}`,
+          BLUEPRINT_LIMITS.TASK_NOTE_MAX
+        ),
         completedDate: '',
         calendarEventId: '',
         createdBy: createdByUid,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
+      tasksAdded += 1;
     }
 
-    // 3. Update project title & source metadata
+    if (tasksAdded === 0 && schoolsAdded === 0) {
+      return { tasksAdded: 0, schoolsAdded: 0 };
+    }
+
+    // 3. Update project title & source metadata (only when something new was added)
     batch.update(doc(db, 'projects', projectId), {
-      title: clampStr(
-        'Ulysses & Partenope — eTwinning → Erasmus+ Ortak Yol Haritası',
-        BLUEPRINT_LIMITS.PROJECT_TITLE_MAX
-      ),
+      title: clampStr(ETWINNING_PROJECT_TITLE, BLUEPRINT_LIMITS.PROJECT_TITLE_MAX),
       description: clampStr(
-        'IC Frattamaggiore 2 (İtalya), Kızılpınar ÇPAL, Çerkezköy Ortaokulu ve Şehit Dinçer Ersoy İlkokulu ortak eTwinning & Erasmus+ çalışma programı (57 öğrenci, Grup A–D).',
+        'IC Frattamaggiore 2 Capasso-Mazzini (İtalya), Kızılpınar ÇPAL, Çerkezköy Ortaokulu ve Şehit Dinçer Ersoy İlkokulu ortak eTwinning çalışma programı (57 öğrenci, Grup A–D). Proje 18 Aralık 2026’da onaylandı.',
         BLUEPRINT_LIMITS.PROJECT_DESC_MAX
       ),
-      driveSourceFileName: 'eTwinning Ortak Çalışma Yol Haritası (23 Adım)',
+      driveSourceFileName: clampStr(
+        'eTWINNING PROJESİ ORTAK ÇALIŞMA YOL HARİTASI VE İLERLEME KONTROL LİSTESİ',
+        BLUEPRINT_LIMITS.DRIVE_STR_MAX
+      ),
       updatedAt: serverTimestamp(),
     });
 
     await batch.commit();
-    return { tasksAdded: ETWINNING_ROADMAP_TASKS.length, schoolsAdded };
+    return { tasksAdded, schoolsAdded };
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
   }

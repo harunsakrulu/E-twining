@@ -704,7 +704,9 @@ function WorkspaceApp() {
         existingMemberIds
       );
       showToast(
-        `${res.tasksAdded} eTwinning yol haritası görevi ve ${res.schoolsAdded} ortak okul ekibi panoya aktarıldı.`
+        res.tasksAdded === 0 && res.schoolsAdded === 0
+          ? 'Yol haritasındaki tüm görevler zaten panoda.'
+          : `${res.tasksAdded} eTwinning yol haritası görevi ve ${res.schoolsAdded} ortak okul ekibi panoya eklendi.`
       );
     } catch (err) {
       showToast(
@@ -715,6 +717,16 @@ function WorkspaceApp() {
       setImportingRoadmap(false);
     }
   };
+
+  // Admin's first visit: if the board is empty, add the eTwinning roadmap automatically (adds only, never deletes)
+  const autoRoadmapRanRef = useRef(false);
+  useEffect(() => {
+    if (!isAdmin || !workspaceReady || loadingData || !uid) return;
+    if (tasks.length > 0 || autoRoadmapRanRef.current || importingRoadmap) return;
+    autoRoadmapRanRef.current = true;
+    handleImportOfficialRoadmap();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAdmin, workspaceReady, loadingData, uid, tasks.length]);
 
   const handleDispatchAllOverdue = async (): Promise<number> => {
     if (!uid) return 0;
@@ -928,7 +940,7 @@ function WorkspaceApp() {
                 }}
                 className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
                   active
-                    ? 'bg-blue-50 text-blue-800'
+                    ? 'bg-blue-600 text-white shadow-sm shadow-blue-600/20'
                     : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                 }`}
               >
@@ -939,9 +951,11 @@ function WorkspaceApp() {
                 {item.count !== undefined && (
                   <span
                     className={`font-mono-tabular text-xs ${
-                      item.id === 'uyarilar' && overdueCount > 0
-                        ? 'text-red-700 font-semibold'
-                        : 'text-slate-400'
+                      active
+                        ? 'text-blue-100'
+                        : item.id === 'uyarilar' && overdueCount > 0
+                          ? 'text-red-700 font-semibold'
+                          : 'text-slate-400'
                     }`}
                   >
                     {item.count}
@@ -975,7 +989,7 @@ function WorkspaceApp() {
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Bar Contract: Breadcrumb on left + at most 2 concise action buttons on right */}
-        <header className="h-16 bg-white border-b border-slate-200 px-4 lg:px-8 flex items-center justify-between gap-6 sticky top-0 z-30">
+        <header className="h-16 bg-white/80 backdrop-blur border-b border-slate-200 px-4 lg:px-8 flex items-center justify-between gap-6 sticky top-0 z-30">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -1070,7 +1084,7 @@ function WorkspaceApp() {
         )}
 
         {/* Active View */}
-        <main className="flex-1 p-4 lg:p-8 max-w-[1440px] w-full mx-auto">
+        <main key={activeSection} className="flex-1 p-4 lg:p-8 max-w-[1440px] w-full mx-auto animate-fade-in">
           {activeSection === 'pano' && (
             <TaskBoardView
               project={project}
