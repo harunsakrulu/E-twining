@@ -3,6 +3,7 @@ import {
   getAuth,
   GoogleAuthProvider,
   onAuthStateChanged,
+  reauthenticateWithPopup,
   signInWithPopup,
   type User,
 } from 'firebase/auth';
@@ -10,36 +11,45 @@ import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
 const app = initializeApp(firebaseConfig);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+
+// AI Studio projects use a named Firestore database; a normal Firebase project uses "(default)".
+const firestoreDatabaseId = (firebaseConfig as { firestoreDatabaseId?: string }).firestoreDatabaseId;
+export const db =
+  firestoreDatabaseId && firestoreDatabaseId !== '(default)'
+    ? getFirestore(app, firestoreDatabaseId)
+    : getFirestore(app);
 export const auth = getAuth(app);
 
-// Google Workspace OAuth scopes (minimized to Drive readonly + Calendar events)
+// Google Workspace OAuth scopes (Drive readonly + Calendar events).
+// These are NOT requested at sign-in, so every teacher can log in with a plain Google account
+// without an "unverified app" screen. They are requested only when someone connects Drive/Calendar.
 export const WORKSPACE_SCOPES = [
   'https://www.googleapis.com/auth/drive.readonly',
   'https://www.googleapis.com/auth/calendar.events',
 ];
 
-const googleProvider = new GoogleAuthProvider();
+const loginProvider = new GoogleAuthProvider();
+loginProvider.setCustomParameters({ prompt: 'select_account' });
+
+const workspaceProvider = new GoogleAuthProvider();
 for (const scope of WORKSPACE_SCOPES) {
-  googleProvider.addScope(scope);
+  workspaceProvider.addScope(scope);
 }
 
-// Strict in-memory OAuth access token cache (never stored in localStorage/sessionStorage)
-let isSigningIn = false;
+// Strict in-memory Workspace OAuth access token cache (never stored in localStorage/sessionStorage)
 let cachedAccessToken: string | null = null;
 
+/**
+ * Firebase keeps the sign-in between visits. onAuthSuccess gets the Workspace token if one was
+ * connected in this tab, otherwise null (Drive/Calendar features then ask to connect).
+ */
 export const initAuth = (
-  onAuthSuccess?: (user: User, token: string) => void,
+  onAuthSuccess?: (user: User, token: string | null) => void,
   onAuthFailure?: () => void
 ) => {
-  return onAuthStateChanged(auth, async (user: User | null) => {
+  return onAuthStateChanged(auth, (user: User | null) => {
     if (user) {
-      if (cachedAccessToken) {
-        if (onAuthSuccess) onAuthSuccess(user, cachedAccessToken);
-      } else if (!isSigningIn) {
-        cachedAccessToken = null;
-        if (onAuthFailure) onAuthFailure();
-      }
+      if (onAuthSuccess) onAuthSuccess(user, cachedAccessToken);
     } else {
       cachedAccessToken = null;
       if (onAuthFailure) onAuthFailure();
@@ -47,23 +57,51 @@ export const initAuth = (
   });
 };
 
-export const googleSignIn = async (): Promise<{ user: User; accessToken: string } | null> => {
+/** Plain Google sign-in (profile + email only). */
+export const googleSignIn = async (): Promise<{ user: User } | null> => {
   try {
-    isSigningIn = true;
-    const result = await signInWithPopup(auth, googleProvider);
-    const credential = GoogleAuthProvider.credentialFromResult(result);
-    if (!credential?.accessToken) {
-      throw new Error('Google erişim belirteci alınamadı. Lütfen tekrar giriş yapın.');
-    }
-    cachedAccessToken = credential.accessToken;
-    return { user: result.user, accessToken: cachedAccessToken };
+    const result = await signInWithPopup(auth, loginProvider);
+    return { user: result.user };
   } catch (error) {
     console.error('Google Sign-In error:', error);
     throw error;
-  } finally {
-    isSigningIn = false;
   }
 };
+
+/** Asks the signed-in user for Drive + Calendar access and returns the OAuth access token. */
+export const connectWorkspace = async (): Promise<string> => {
+  const current = auth.currentUser;
+  const result = current
+    ? await reauthenticateWithPopup(current, workspaceProvider)
+    : await signInWithPopup(auth, workspaceProvider);
+  const credential = GoogleAuthProvider.credentialFromResult(result);
+  if (!credential?.accessToken) {
+    throw new Error('Google Drive / Takvim erişim izni alınamadı. Lütfen tekrar deneyin.');
+  }
+  cachedAccessToken = credential.accessToken;
+  return cachedAccessToken;
+};
+
+/** Turns a Firebase Auth error into a short Turkish message for the sign-in screen. */
+export function describeAuthError(error: unknown): string {
+  const code = (error as { code?: string })?.code || '';
+  switch (code) {
+    case 'auth/popup-closed-by-user':
+    case 'auth/cancelled-popup-request':
+      return 'Google giriş penceresi kapatıldı. Tekrar deneyin.';
+    case 'auth/popup-blocked':
+      return 'Tarayıcı giriş penceresini engelledi. Açılır pencerelere izin verip tekrar deneyin.';
+    case 'auth/unauthorized-domain':
+      return 'Bu site adresi Firebase’de izinli alan adı olarak eklenmemiş.';
+    case 'auth/operation-not-supported-in-this-environment':
+    case 'auth/web-storage-unsupported':
+      return 'Bu tarayıcı girişi desteklemiyor. Bağlantıyı Chrome veya Safari’de açın.';
+    case 'auth/network-request-failed':
+      return 'İnternet bağlantısı kurulamadı. Tekrar deneyin.';
+    default:
+      return `Google girişi tamamlanamadı${code ? ` (${code})` : ''}. Bağlantıyı WhatsApp içinden değil, Chrome veya Safari’de açıp tekrar deneyin.`;
+  }
+}
 
 export const getAccessToken = (): string | null => cachedAccessToken;
 

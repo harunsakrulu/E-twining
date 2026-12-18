@@ -76,7 +76,7 @@ export function DriveImportModal({
 
   const fetchFiles = async (queryText = searchQuery) => {
     if (!accessToken) {
-      setError('Google Drive erişim anahtarı bulunamadı. Lütfen yeniden giriş yapın.');
+      setError('Google Drive bağlı değil. Üstteki “Drive ve Takvim'i bağla” düğmesini kullanın.');
       return;
     }
     setLoadingFiles(true);

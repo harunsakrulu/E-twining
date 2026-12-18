@@ -20,6 +20,7 @@ import {
   Plus,
   Settings,
   Trophy,
+  Link2,
   X,
 } from 'lucide-react';
 import {
@@ -39,7 +40,9 @@ import {
 } from './types';
 import {
   clearAccessToken,
+  connectWorkspace,
   db,
+  describeAuthError,
   googleSignIn,
   handleFirestoreError,
   initAuth,
@@ -156,11 +159,23 @@ function WorkspaceApp() {
     }, 4500);
   };
 
+  // Drive/Calendar token missing or expired: keep the user signed in, just ask to reconnect.
   const handleAuthExpired = () => {
     clearAccessToken();
     setAccessToken(null);
-    setNeedsAuth(true);
-    setAuthNotice('Google Drive ve Takvim oturum süreniz doldu. Lütfen tekrar giriş yapın.');
+    showToast("Google Drive ve Takvim bağlantısı gerekiyor. Üstteki “Drive ve Takvim'i bağla” düğmesini kullanın.", 'error');
+  };
+
+  const handleConnectWorkspace = async (): Promise<string | null> => {
+    try {
+      const token = await connectWorkspace();
+      setAccessToken(token);
+      showToast('Google Drive ve Takvim bağlandı.');
+      return token;
+    } catch (err) {
+      showToast(describeAuthError(err), 'error');
+      return null;
+    }
   };
 
   // 1. Subscribe to Firebase Auth state
@@ -434,13 +449,10 @@ function WorkspaceApp() {
       const result = await googleSignIn();
       if (result) {
         setUser(result.user);
-        setAccessToken(result.accessToken);
         setNeedsAuth(false);
       }
-    } catch {
-      setAuthNotice(
-        'Google girişi iptal edildi veya engellendi. Lütfen açılır pencerelere izin verip tekrar deneyin.'
-      );
+    } catch (err) {
+      setAuthNotice(describeAuthError(err));
     } finally {
       setIsSigningIn(false);
     }
@@ -564,7 +576,7 @@ function WorkspaceApp() {
   // Google Calendar mutating operations — ALWAYS gated behind explicit ConfirmDialog
   const handleRequestSyncTask = (task: ProjectTask) => {
     if (!accessToken) {
-      handleAuthExpired();
+      handleConnectWorkspace();
       return;
     }
     if (task.calendarEventId) {
@@ -605,7 +617,7 @@ function WorkspaceApp() {
 
   const handleRequestSyncAllUnsynced = (unsyncedTasks: ProjectTask[]) => {
     if (!accessToken) {
-      handleAuthExpired();
+      handleConnectWorkspace();
       return;
     }
     const batch = unsyncedTasks.slice(0, 15);
@@ -1011,11 +1023,28 @@ function WorkspaceApp() {
           </div>
 
           <div className="flex items-center gap-2.5 shrink-0">
+            {!accessToken && (
+              <button
+                type="button"
+                onClick={() => {
+                  handleConnectWorkspace();
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-blue-700 bg-blue-50 border border-blue-200 hover:bg-blue-100 rounded-lg whitespace-nowrap shrink-0"
+              >
+                <Link2 className="w-3.5 h-3.5" />
+                <span className="hidden md:inline">Drive ve Takvim&apos;i bağla</span>
+                <span className="md:hidden">Bağla</span>
+              </button>
+            )}
             {isAdmin && (
               <>
                 <button
                   type="button"
-                  onClick={() => {
+                  onClick={async () => {
+                    if (!accessToken) {
+                      const token = await handleConnectWorkspace();
+                      if (!token) return;
+                    }
                     setInitialDriveFile(null);
                     setDriveModalOpen(true);
                   }}
