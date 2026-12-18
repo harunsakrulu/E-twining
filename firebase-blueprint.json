@@ -1,0 +1,415 @@
+{
+  "entities": {
+    "AdminGrant": {
+      "title": "AdminGrant",
+      "description": "Trusted role registry identifying additional project coordinators/admins.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "grantedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "grantedBy", "createdAt"]
+    },
+    "UserPrivateProfile": {
+      "title": "UserPrivateProfile",
+      "description": "PII-isolated private profile storing user email, optional phone, and alert preferences.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "notificationsEnabled": {
+          "type": "boolean"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "notificationsEnabled", "updatedAt"]
+    },
+    "Project": {
+      "title": "Project",
+      "description": "Master eTwinning-to-Erasmus+ preparation project container.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 140
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "targetDeadline": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "maxLength": 10
+        },
+        "erasmusAction": {
+          "type": "string",
+          "enum": ["KA122-SCH", "KA210-SCH", "KA220-SCH", "KA121-SCH"]
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["hazirlik", "inceleme", "basvuru_hazir", "tamamlandi"]
+        },
+        "driveSourceFileId": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "driveSourceFileName": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "autoAlertEnabled": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "title",
+        "description",
+        "targetDeadline",
+        "erasmusAction",
+        "ownerId",
+        "status",
+        "autoAlertEnabled",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ProjectMember": {
+      "title": "ProjectMember",
+      "description": "Public non-PII teacher roster entry inside a project.",
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "linkedUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "branch": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "school": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "teacher"]
+        },
+        "bonusScore": {
+          "type": "number"
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "projectId",
+        "linkedUid",
+        "displayName",
+        "branch",
+        "school",
+        "role",
+        "bonusScore",
+        "active",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ProjectTask": {
+      "title": "ProjectTask",
+      "description": "eTwinning to Erasmus+ preparation task assigned to a teacher.",
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 140
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "workPackage": {
+          "type": "string",
+          "enum": [
+            "hazirlik",
+            "asama_1",
+            "asama_2",
+            "asama_3",
+            "asama_4",
+            "asama_5",
+            "asama_6",
+            "erasmus_basvuru",
+            "ihtiyac_analizi",
+            "ortaklik_agi",
+            "pedagojik_tasarim",
+            "butce_planlama",
+            "yayginlastirma",
+            "basvuru_formu"
+          ]
+        },
+        "priority": {
+          "type": "string",
+          "enum": ["dusuk", "orta", "yuksek", "kritik"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["bekliyor", "devam_ediyor", "incelemede", "tamamlandi"]
+        },
+        "assigneeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "assigneeName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "startDate": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "maxLength": 10
+        },
+        "dueDate": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "maxLength": 10
+        },
+        "points": {
+          "type": "number"
+        },
+        "progress": {
+          "type": "number"
+        },
+        "deliverableNote": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "completedDate": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "calendarEventId": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "projectId",
+        "title",
+        "description",
+        "workPackage",
+        "priority",
+        "status",
+        "assigneeId",
+        "assigneeName",
+        "startDate",
+        "dueDate",
+        "points",
+        "progress",
+        "deliverableNote",
+        "completedDate",
+        "calendarEventId",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TaskAlert": {
+      "title": "TaskAlert",
+      "description": "Automated overdue or approaching deadline alert record.",
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "taskId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "taskTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "targetMemberId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "targetMemberName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "severity": {
+          "type": "string",
+          "enum": ["yaklasan", "gecikmis", "kritik_gecikme"]
+        },
+        "daysOverdue": {
+          "type": "number"
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400
+        },
+        "status": {
+          "type": "string",
+          "enum": ["aktif", "goruldu", "cozuldu"]
+        },
+        "channel": {
+          "type": "string",
+          "enum": ["sistem_otomatik", "koordinator_uyari"]
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "projectId",
+        "taskId",
+        "taskTitle",
+        "targetMemberId",
+        "targetMemberName",
+        "severity",
+        "daysOverdue",
+        "message",
+        "status",
+        "channel",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminGrant" },
+      "description": "Trusted registry of project admins."
+    },
+    "/users/{userId}/private/profile": {
+      "schema": { "$ref": "#/entities/UserPrivateProfile" },
+      "description": "PII-isolated private contact information per user."
+    },
+    "/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/Project" },
+      "description": "eTwinning to Erasmus+ project workspace root document."
+    },
+    "/projects/{projectId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/ProjectMember" },
+      "description": "Public non-PII teacher profiles participating in the project."
+    },
+    "/projects/{projectId}/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/ProjectTask" },
+      "description": "Tasks divided among teachers for Erasmus+ preparation."
+    },
+    "/projects/{projectId}/alerts/{alertId}": {
+      "schema": { "$ref": "#/entities/TaskAlert" },
+      "description": "Automated overdue and deadline alert records."
+    }
+  }
+}

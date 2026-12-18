@@ -1,0 +1,6 @@
+{
+  "name": "Twin2Erasmus — eTwinning & Erasmus+ Proje Takip",
+  "description": "eTwinning projelerini Aralık ayı Erasmus+ başvurusuna dönüştürmek için öğretmen iş bölüşümü, anlık görev panosu, Google Drive program aktarımı, Google Takvim entegrasyonu, otomatik gecikme uyarıları, skor tablosu ve raporlama platformu.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

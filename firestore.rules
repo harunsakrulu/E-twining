@@ -1,0 +1,375 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: Default-deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // Global Hardened Primitives
+    // =========================================================================
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidDateStr(d) {
+      return d is string && d.size() == 10 && d.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidOptionalDateStr(d) {
+      return d is string && (d.size() == 0 || (d.size() == 10 && d.matches('^\\d{4}-\\d{2}-\\d{2}$')));
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'harunsakrulu@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isProjectMember(projectId) {
+      return isAdmin() || (
+        isVerified() &&
+        exists(/databases/$(database)/documents/projects/$(projectId)/members/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/projects/$(projectId)/members/$(request.auth.uid)).data.active == true
+      );
+    }
+
+    // =========================================================================
+    // Validation Blueprints (Anti-Update-Gap Helpers)
+    // =========================================================================
+
+    function isValidAdminGrant(data) {
+      return data.keys().hasAll(['uid', 'grantedBy', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'grantedBy', 'createdAt']) &&
+        isValidId(data.uid) &&
+        isValidId(data.grantedBy) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidPrivateProfile(data) {
+      return data.keys().hasAll(['uid', 'email', 'notificationsEnabled', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'phone', 'notificationsEnabled', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 32)) &&
+        data.notificationsEnabled is bool &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidProject(data) {
+      return data.keys().hasAll([
+          'title', 'description', 'targetDeadline', 'erasmusAction',
+          'ownerId', 'status', 'autoAlertEnabled', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'title', 'description', 'targetDeadline', 'erasmusAction',
+          'ownerId', 'status', 'driveSourceFileId', 'driveSourceFileName',
+          'autoAlertEnabled', 'createdAt', 'updatedAt'
+        ]) &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 140 &&
+        data.description is string && data.description.size() <= 600 &&
+        isValidDateStr(data.targetDeadline) &&
+        data.erasmusAction is string && data.erasmusAction in ['KA122-SCH', 'KA210-SCH', 'KA220-SCH', 'KA121-SCH'] &&
+        isValidId(data.ownerId) &&
+        data.status is string && data.status in ['hazirlik', 'inceleme', 'basvuru_hazir', 'tamamlandi'] &&
+        (!('driveSourceFileId' in data) || (data.driveSourceFileId is string && data.driveSourceFileId.size() <= 180)) &&
+        (!('driveSourceFileName' in data) || (data.driveSourceFileName is string && data.driveSourceFileName.size() <= 180)) &&
+        data.autoAlertEnabled is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMember(data) {
+      return data.keys().hasAll([
+          'projectId', 'linkedUid', 'displayName', 'branch', 'school',
+          'role', 'bonusScore', 'active', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'projectId', 'linkedUid', 'displayName', 'branch', 'school',
+          'role', 'bonusScore', 'active', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.projectId) &&
+        data.linkedUid is string && data.linkedUid.size() <= 128 &&
+        data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 80 &&
+        data.branch is string && data.branch.size() <= 60 &&
+        data.school is string && data.school.size() <= 100 &&
+        data.role is string && data.role in ['admin', 'teacher'] &&
+        data.bonusScore is number && data.bonusScore >= -200 && data.bonusScore <= 5000 &&
+        data.active is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTask(data) {
+      return data.keys().hasAll([
+          'projectId', 'title', 'description', 'workPackage', 'priority', 'status',
+          'assigneeId', 'assigneeName', 'startDate', 'dueDate', 'points', 'progress',
+          'deliverableNote', 'completedDate', 'calendarEventId', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'projectId', 'title', 'description', 'workPackage', 'priority', 'status',
+          'assigneeId', 'assigneeName', 'startDate', 'dueDate', 'points', 'progress',
+          'deliverableNote', 'completedDate', 'calendarEventId', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.projectId) &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 140 &&
+        data.description is string && data.description.size() <= 1000 &&
+        data.workPackage is string && data.workPackage in [
+          'hazirlik', 'asama_1', 'asama_2', 'asama_3',
+          'asama_4', 'asama_5', 'asama_6', 'erasmus_basvuru',
+          'ihtiyac_analizi', 'ortaklik_agi', 'pedagojik_tasarim',
+          'butce_planlama', 'yayginlastirma', 'basvuru_formu'
+        ] &&
+        data.priority is string && data.priority in ['dusuk', 'orta', 'yuksek', 'kritik'] &&
+        data.status is string && data.status in ['bekliyor', 'devam_ediyor', 'incelemede', 'tamamlandi'] &&
+        isValidId(data.assigneeId) &&
+        data.assigneeName is string && data.assigneeName.size() >= 1 && data.assigneeName.size() <= 80 &&
+        isValidDateStr(data.startDate) &&
+        isValidDateStr(data.dueDate) &&
+        data.points is number && data.points >= 10 && data.points <= 200 &&
+        data.progress is number && data.progress >= 0 && data.progress <= 100 &&
+        data.deliverableNote is string && data.deliverableNote.size() <= 600 &&
+        isValidOptionalDateStr(data.completedDate) &&
+        data.calendarEventId is string && data.calendarEventId.size() <= 160 &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAlert(data) {
+      return data.keys().hasAll([
+          'projectId', 'taskId', 'taskTitle', 'targetMemberId', 'targetMemberName',
+          'severity', 'daysOverdue', 'message', 'status', 'channel',
+          'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'projectId', 'taskId', 'taskTitle', 'targetMemberId', 'targetMemberName',
+          'severity', 'daysOverdue', 'message', 'status', 'channel',
+          'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.projectId) &&
+        isValidId(data.taskId) &&
+        data.taskTitle is string && data.taskTitle.size() >= 1 && data.taskTitle.size() <= 140 &&
+        isValidId(data.targetMemberId) &&
+        data.targetMemberName is string && data.targetMemberName.size() >= 1 && data.targetMemberName.size() <= 80 &&
+        data.severity is string && data.severity in ['yaklasan', 'gecikmis', 'kritik_gecikme'] &&
+        data.daysOverdue is number && data.daysOverdue >= -30 && data.daysOverdue <= 365 &&
+        data.message is string && data.message.size() >= 1 && data.message.size() <= 400 &&
+        data.status is string && data.status in ['aktif', 'goruldu', 'cozuldu'] &&
+        data.channel is string && data.channel in ['sistem_otomatik', 'koordinator_uyari'] &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // =========================================================================
+    // Collection Rules
+    // =========================================================================
+
+    // 1. Trusted Admin Grants
+    match /admins/{adminId} {
+      allow get: if isVerified() && isValidId(adminId) && (request.auth.uid == adminId || isAdmin());
+      allow list: if isAdmin() && resource.data.uid is string;
+      allow create: if isVerified() && isValidId(adminId) &&
+        isValidAdminGrant(incoming()) &&
+        incoming().uid == adminId &&
+        incoming().grantedBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        isAdmin();
+      allow update: if false;
+      allow delete: if isVerified() && isValidId(adminId) && isAdmin();
+    }
+
+    // 2. PII-Isolated User Private Profile
+    match /users/{userId}/private/profile {
+      allow get: if isVerified() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if false;
+      allow create: if isVerified() && isValidId(userId) &&
+        isValidPrivateProfile(incoming()) &&
+        incoming().uid == userId &&
+        incoming().updatedAt == request.time &&
+        (request.auth.uid == userId || isAdmin());
+      allow update: if isVerified() && isValidId(userId) &&
+        isValidPrivateProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (request.auth.uid == userId && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'phone', 'notificationsEnabled', 'updatedAt']))
+        );
+      allow delete: if isVerified() && isValidId(userId) && isAdmin();
+    }
+
+    // 3. Master Project Document
+    match /projects/{projectId} {
+      allow get: if isVerified() && isValidId(projectId) && (isProjectMember(projectId) || isAdmin());
+      allow list: if isVerified() && (
+        (isAdmin() && resource.data.ownerId is string) ||
+        resource.data.ownerId == request.auth.uid
+      );
+      allow create: if isVerified() && isValidId(projectId) &&
+        isValidProject(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+      allow update: if isVerified() && isValidId(projectId) &&
+        isValidProject(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'description', 'targetDeadline', 'erasmusAction',
+          'driveSourceFileId', 'driveSourceFileName', 'status',
+          'autoAlertEnabled', 'updatedAt'
+        ]);
+      allow delete: if isVerified() && isValidId(projectId) && isAdmin();
+
+      // 3a. Public Non-PII Project Members (Teachers & Coordinators)
+      match /members/{memberId} {
+        allow get: if isVerified() && isValidId(projectId) && isValidId(memberId) &&
+          (request.auth.uid == memberId || isProjectMember(projectId));
+        allow list: if isVerified() && isProjectMember(projectId) && resource.data.projectId == projectId;
+        allow create: if isVerified() && isValidId(projectId) && isValidId(memberId) &&
+          isValidMember(incoming()) &&
+          incoming().projectId == projectId &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/projects/$(projectId)) && (
+            isAdmin() ||
+            (
+              request.auth.uid == memberId &&
+              incoming().linkedUid == request.auth.uid &&
+              incoming().role == 'teacher' &&
+              incoming().bonusScore == 0 &&
+              incoming().active == true
+            )
+          );
+        allow update: if isVerified() && isValidId(projectId) && isValidId(memberId) &&
+          isValidMember(incoming()) &&
+          incoming().projectId == existing().projectId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time && (
+            (
+              isAdmin() &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'displayName', 'branch', 'school', 'role', 'bonusScore', 'active', 'linkedUid', 'updatedAt'
+              ])
+            ) ||
+            (
+              isProjectMember(projectId) &&
+              request.auth.uid == memberId &&
+              existing().active == true &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'branch', 'school', 'updatedAt'])
+            )
+          );
+        allow delete: if isVerified() && isValidId(projectId) && isValidId(memberId) && isAdmin();
+      }
+
+      // 3b. Project Tasks
+      match /tasks/{taskId} {
+        allow get: if isVerified() && isValidId(projectId) && isValidId(taskId) && isProjectMember(projectId);
+        allow list: if isVerified() && isProjectMember(projectId) && resource.data.projectId == projectId;
+        allow create: if isVerified() && isValidId(projectId) && isValidId(taskId) &&
+          isValidTask(incoming()) &&
+          incoming().projectId == projectId &&
+          incoming().createdBy == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/projects/$(projectId)) &&
+          isAdmin();
+        allow update: if isVerified() && isValidId(projectId) && isValidId(taskId) &&
+          isValidTask(incoming()) &&
+          incoming().projectId == existing().projectId &&
+          incoming().createdBy == existing().createdBy &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time && (
+            // Tier 1: Admin full task management and terminal override
+            (
+              isAdmin() &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'title', 'description', 'workPackage', 'priority', 'status',
+                'assigneeId', 'assigneeName', 'startDate', 'dueDate', 'points',
+                'progress', 'deliverableNote', 'completedDate', 'calendarEventId', 'updatedAt'
+              ])
+            ) ||
+            // Tier 2: Assigned teacher progress update (locked once status == tamamlandi)
+            (
+              isProjectMember(projectId) &&
+              existing().assigneeId == request.auth.uid &&
+              existing().status != 'tamamlandi' &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'progress', 'deliverableNote', 'completedDate', 'updatedAt'
+              ])
+            ) ||
+            // Tier 2: Assigned teacher linking Google Calendar event ID
+            (
+              isProjectMember(projectId) &&
+              existing().assigneeId == request.auth.uid &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['calendarEventId', 'updatedAt'])
+            )
+          );
+        allow delete: if isVerified() && isValidId(projectId) && isValidId(taskId) && isAdmin();
+      }
+
+      // 3c. Automated Overdue & Deadline Alerts
+      match /alerts/{alertId} {
+        allow get: if isVerified() && isValidId(projectId) && isValidId(alertId) && isProjectMember(projectId);
+        allow list: if isVerified() && isProjectMember(projectId) && resource.data.projectId == projectId;
+        allow create: if isVerified() && isValidId(projectId) && isValidId(alertId) &&
+          isValidAlert(incoming()) &&
+          incoming().projectId == projectId &&
+          incoming().createdBy == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/projects/$(projectId)) &&
+          isAdmin();
+        allow update: if isVerified() && isValidId(projectId) && isValidId(alertId) &&
+          isValidAlert(incoming()) &&
+          incoming().projectId == existing().projectId &&
+          incoming().taskId == existing().taskId &&
+          incoming().createdBy == existing().createdBy &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time && (
+            // Tier 1: Admin alert management
+            (
+              isAdmin() &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'severity', 'daysOverdue', 'message', 'updatedAt'
+              ])
+            ) ||
+            // Tier 2: Target teacher acknowledging an active alert
+            (
+              isProjectMember(projectId) &&
+              existing().targetMemberId == request.auth.uid &&
+              existing().status != 'cozuldu' &&
+              incoming().status == 'goruldu' &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            )
+          );
+        allow delete: if isVerified() && isValidId(projectId) && isValidId(alertId) && isAdmin();
+      }
+    }
+  }
+}
